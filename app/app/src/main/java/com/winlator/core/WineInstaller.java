@@ -2,7 +2,9 @@ package com.winlator.core;
 
 import android.app.Activity;
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
 
 import com.winlator.MainActivity;
 import com.winlator.R;
@@ -14,6 +16,7 @@ import com.winlator.xenvironment.components.GuestProgramLauncherComponent;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -79,12 +82,32 @@ public abstract class WineInstaller {
         }));
     }
 
+    private static TarCompressorUtils.Type getWineArchiveType(Context context, Uri uri) {
+        String displayName = "";
+        try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int columnIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (columnIndex >= 0) displayName = cursor.getString(columnIndex);
+            }
+        }
+        catch (Exception e) {}
+
+        if (displayName != null) {
+            String normalizedName = displayName.toLowerCase(Locale.ROOT);
+            if (normalizedName.endsWith(".tzst") || normalizedName.endsWith(".tar.zst")) {
+                return TarCompressorUtils.Type.ZSTD;
+            }
+        }
+        return TarCompressorUtils.Type.XZ;
+    }
+
     public static void extractWineFileForInstallAsync(Context context, Uri uri, Callback<File> callback) {
         Executors.newSingleThreadExecutor().execute(() -> {
             File destination = new File(RootFS.find(context).getInstalledWineDir(), "/preinstall/wine");
             FileUtils.delete(destination);
             destination.mkdirs();
-            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, context, uri, destination);
+            TarCompressorUtils.Type archiveType = getWineArchiveType(context, uri);
+            boolean success = TarCompressorUtils.extract(archiveType, context, uri, destination);
             if (!success) FileUtils.delete(destination);
             if (callback != null) callback.call(success ? destination : null);
         });
