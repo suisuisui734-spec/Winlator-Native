@@ -19,27 +19,38 @@ public class WineInfo implements Parcelable {
     public final String version;
     public final String subversion;
     public final String path;
+    private final String runtimeId;
 
     public WineInfo(String version) {
         this.version = version;
         this.subversion = null;
         this.path = null;
+        this.runtimeId = null;
     }
 
     public WineInfo(String version, String subversion, String path) {
         this.version = version;
         this.subversion = subversion != null && !subversion.isEmpty() ? subversion : null;
         this.path = path;
+        this.runtimeId = null;
+    }
+
+    public WineInfo(String version, String subversion, String path, String runtimeId) {
+        this.version = version;
+        this.subversion = subversion != null && !subversion.isEmpty() ? subversion : null;
+        this.path = path;
+        this.runtimeId = runtimeId;
     }
 
     private WineInfo(Parcel in) {
         version = in.readString();
         subversion = in.readString();
         path = in.readString();
+        runtimeId = in.readString();
     }
 
     public String identifier() {
-        return "wine-"+fullVersion()+(this == MAIN_WINE_INFO ? "-custom" : "");
+        return runtimeId != null ? runtimeId : "wine-"+fullVersion()+(this == MAIN_WINE_INFO ? "-custom" : "");
     }
 
     public String fullVersion() {
@@ -72,11 +83,16 @@ public class WineInfo implements Parcelable {
         dest.writeString(version);
         dest.writeString(subversion);
         dest.writeString(path);
+        dest.writeString(runtimeId);
     }
 
     @NonNull
     public static WineInfo fromIdentifier(Context context, String identifier) {
         if (identifier.equals(MAIN_WINE_INFO.identifier())) return MAIN_WINE_INFO;
+        if (BannerlatorWcpManager.isContentRuntimeIdentifier(identifier)) {
+            WineInfo contentInfo = BannerlatorWcpManager.getWineInfo(context, identifier);
+            return contentInfo != null ? contentInfo : MAIN_WINE_INFO;
+        }
         Matcher matcher = pattern.matcher(identifier);
         if (matcher.find()) {
             File installedWineDir = RootFS.find(context).getInstalledWineDir();
