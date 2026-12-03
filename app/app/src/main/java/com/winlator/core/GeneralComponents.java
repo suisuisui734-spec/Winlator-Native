@@ -353,6 +353,43 @@ public abstract class GeneralComponents {
         }));
     }
 
+    public static void showOnlineManager(final Activity activity) {
+        if (activity == null) return;
+        ArrayList<Type> types = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+
+        types.add(Type.BOX64);
+        labels.add("Box64");
+        types.add(Type.DXVK);
+        labels.add("DXVK");
+        types.add(Type.VKD3D);
+        labels.add("VKD3D");
+        types.add(Type.WINED3D);
+        labels.add("WineD3D");
+
+        if (!GPUHelper.isMaliGPU(activity)) {
+            types.add(Type.TURNIP);
+            labels.add("Turnip (Adreno)");
+        }
+
+        String[] items = labels.toArray(new String[0]);
+        ContentDialog.showSelectionList(activity, "Online component manager", items, false, (positions) -> {
+            if (positions.isEmpty()) return;
+            Type type = types.get(positions.get(0));
+            String defaultVersion;
+            switch (type) {
+                case BOX64: defaultVersion = DefaultVersion.BOX64; break;
+                case DXVK: defaultVersion = DefaultVersion.MAJOR_DXVK; break;
+                case VKD3D: defaultVersion = DefaultVersion.VKD3D; break;
+                case WINED3D: defaultVersion = DefaultVersion.WINED3D; break;
+                case TURNIP: defaultVersion = DefaultVersion.TURNIP; break;
+                default: return;
+            }
+            Spinner componentSpinner = new Spinner(activity);
+            showDownloadableListDialog(type, componentSpinner, defaultVersion);
+        });
+    }
+
     public static void initViews(final Type type, View toolbox, final Spinner spinner, final String selectedItem, final String defaultItem) {
         final Context context = spinner.getContext();
         if (type == Type.TURNIP && GPUHelper.isMaliGPU(context)) {
