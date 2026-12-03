@@ -354,10 +354,16 @@ public abstract class GeneralComponents {
     }
 
     public static void showOnlineManager(final Activity activity) {
+        showOnlineManager(activity, null);
+    }
+
+    public static void showOnlineManager(final Activity activity, final Runnable onWineSelected) {
         if (activity == null) return;
         ArrayList<Type> types = new ArrayList<>();
         ArrayList<String> labels = new ArrayList<>();
 
+        types.add(null);
+        labels.add("Wine runtime");
         types.add(Type.BOX64);
         labels.add("Box64");
         types.add(Type.DXVK);
@@ -376,6 +382,10 @@ public abstract class GeneralComponents {
         ContentDialog.showSelectionList(activity, "Online component manager", items, false, (positions) -> {
             if (positions.isEmpty()) return;
             Type type = types.get(positions.get(0));
+            if (type == null) {
+                if (onWineSelected != null) onWineSelected.run();
+                return;
+            }
             String defaultVersion;
             switch (type) {
                 case BOX64: defaultVersion = DefaultVersion.BOX64; break;
