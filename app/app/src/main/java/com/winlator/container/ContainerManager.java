@@ -115,6 +115,11 @@ public class ContainerManager {
                 return null;
             }
 
+            if (!com.winlator.core.BannerlatorWcpManager.applyInstalledContents(context, containerDir)) {
+                FileUtils.delete(containerDir);
+                return null;
+            }
+
             container.saveData();
             maxContainerId++;
             containers.add(container);
