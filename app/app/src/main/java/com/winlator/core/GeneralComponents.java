@@ -173,6 +173,7 @@ public abstract class GeneralComponents {
 
     public static String getDefinitivePath(Type type, Context context, String identifier) {
         if (identifier.isEmpty()) return null;
+        if (type == Type.TURNIP && GPUHelper.isMaliGPU(context)) return null;
         if (type == Type.SOUNDFONT && isBuiltinComponent(type, identifier)) {
             File destination = type.getDestination(context);
             FileUtils.clear(destination);
@@ -354,6 +355,16 @@ public abstract class GeneralComponents {
 
     public static void initViews(final Type type, View toolbox, final Spinner spinner, final String selectedItem, final String defaultItem) {
         final Context context = spinner.getContext();
+        if (type == Type.TURNIP && GPUHelper.isMaliGPU(context)) {
+            spinner.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Not available for Mali GPU"}));
+            spinner.setEnabled(false);
+            View installButton = toolbox.findViewWithTag("install");
+            View removeButton = toolbox.findViewWithTag("remove");
+            if (installButton != null) installButton.setEnabled(false);
+            if (removeButton != null) removeButton.setEnabled(false);
+            return;
+        }
         toolbox.findViewWithTag("install").setOnClickListener((v) -> {
             InstallMode installMode = type.getInstallMode();
             switch (installMode) {
