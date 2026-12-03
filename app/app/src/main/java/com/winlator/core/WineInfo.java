@@ -60,6 +60,7 @@ public class WineInfo implements Parcelable {
     @NonNull
     @Override
     public String toString() {
+        if (runtimeId != null && runtimeId.startsWith("contents-proton-")) return "Proton " + fullVersion();
         return "Wine "+fullVersion()+(this == MAIN_WINE_INFO ? " (Custom)" : "");
     }
 
