@@ -113,6 +113,19 @@ public abstract class WineInstaller {
         });
     }
 
+    public static void extractWineArchiveForInstallAsync(Context context, File archive, String format, Callback<File> callback) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            File destination = new File(RootFS.find(context).getInstalledWineDir(), "/preinstall/wine");
+            FileUtils.delete(destination);
+            destination.mkdirs();
+            TarCompressorUtils.Type archiveType = ("tzst".equalsIgnoreCase(format) || "tar.zst".equalsIgnoreCase(format))
+                    ? TarCompressorUtils.Type.ZSTD : TarCompressorUtils.Type.XZ;
+            boolean success = TarCompressorUtils.extract(archiveType, archive, destination);
+            if (!success) FileUtils.delete(destination);
+            if (callback != null) callback.call(success ? destination : null);
+        });
+    }
+
     public static void findWineVersionAsync(Context context, File wineDir, Callback<WineInfo> callback) {
         if (wineDir == null || !wineDir.isDirectory()) {
             callback.call(null);
