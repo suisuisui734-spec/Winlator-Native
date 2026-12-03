@@ -7,13 +7,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Locale;
 
 public abstract class RuntimeRepositoryManager {
     private static final String CATALOG_URL = "https://raw.githubusercontent.com/suisuisui734-spec/Winlator-Native/main/runtime-repository/catalog.json";
+    private static final String CATALOG_CACHE_NAME = "runtime-catalog-cache.json";
 
     public static final class RuntimePackage {
         public final String id;
@@ -62,30 +65,57 @@ public abstract class RuntimeRepositoryManager {
         }
     }
 
-    public static void fetchWineCatalog(Callback<ArrayList<RuntimePackage>> callback) {
-        HttpUtils.download(CATALOG_URL, (content) -> {
+    private static ArrayList<RuntimePackage> parseWineCatalog(String content) {
+        try {
+            JSONObject catalog = new JSONObject(content);
+            if (catalog.optInt("schemaVersion", 0) != 1) return null;
+            JSONArray items = catalog.getJSONArray("runtimes");
             ArrayList<RuntimePackage> packages = new ArrayList<>();
-            if (content == null) {
-                callback.call(null);
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                if (!"wine".equalsIgnoreCase(item.optString("category", ""))) continue;
+                try {
+                    packages.add(new RuntimePackage(item));
+                }
+                catch (JSONException ignored) {}
+            }
+            return packages;
+        }
+        catch (JSONException e) {
+            return null;
+        }
+    }
+
+    private static void cacheCatalog(Context context, String content) {
+        File cacheFile = new File(context.getFilesDir(), CATALOG_CACHE_NAME);
+        try (FileOutputStream output = new FileOutputStream(cacheFile)) {
+            output.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+        catch (Exception ignored) {}
+    }
+
+    private static String readCachedCatalog(Context context) {
+        File cacheFile = new File(context.getFilesDir(), CATALOG_CACHE_NAME);
+        if (!cacheFile.isFile()) return null;
+        try {
+            return FileUtils.readString(cacheFile);
+        }
+        catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static void fetchWineCatalog(Context context, Callback<ArrayList<RuntimePackage>> callback) {
+        HttpUtils.download(CATALOG_URL, (content) -> {
+            ArrayList<RuntimePackage> packages = content != null ? parseWineCatalog(content) : null;
+            if (packages != null) {
+                cacheCatalog(context, content);
+                callback.call(packages);
                 return;
             }
-            try {
-                JSONObject catalog = new JSONObject(content);
-                if (catalog.optInt("schemaVersion", 0) != 1) throw new JSONException("Unsupported catalog schema");
-                JSONArray items = catalog.getJSONArray("runtimes");
-                for (int i = 0; i < items.length(); i++) {
-                    JSONObject item = items.getJSONObject(i);
-                    if (!"wine".equalsIgnoreCase(item.optString("category", ""))) continue;
-                    try {
-                        packages.add(new RuntimePackage(item));
-                    }
-                    catch (JSONException ignored) {}
-                }
-                callback.call(packages);
-            }
-            catch (JSONException e) {
-                callback.call(null);
-            }
+
+            String cachedContent = readCachedCatalog(context);
+            callback.call(cachedContent != null ? parseWineCatalog(cachedContent) : null);
         });
     }
 
