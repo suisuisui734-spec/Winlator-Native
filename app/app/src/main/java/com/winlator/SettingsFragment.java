@@ -20,6 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.PopupMenu;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -51,6 +52,8 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.HttpUtils;
+import com.winlator.core.RuntimeRepositoryManager;
 import com.winlator.core.StringUtils;
 import com.winlator.core.WineInfo;
 import com.winlator.core.WineInstaller;
@@ -375,7 +378,18 @@ public class SettingsFragment extends Fragment {
         final ArrayList<WineInfo> wineInfos = WineInstaller.getInstalledWineInfos(context);
         sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
 
-        view.findViewById(R.id.BTInstallWine).setOnClickListener((v) -> selectWineFileForInstall());
+        view.findViewById(R.id.BTInstallWine).setOnClickListener((v) -> {
+            PopupMenu menu = new PopupMenu(getContext(), v);
+            menu.getMenu().add("Download runtime online").setOnMenuItemClickListener(item -> {
+                showOnlineWineCatalog();
+                return true;
+            });
+            menu.getMenu().add("Import runtime file").setOnMenuItemClickListener(item -> {
+                selectWineFileForInstall();
+                return true;
+            });
+            menu.show();
+        });
         view.findViewById(R.id.BTRemoveWine).setOnClickListener((v) -> {
             WineInfo wineInfo = wineInfos.get(sWineVersion.getSelectedItemPosition());
             if (wineInfo != WineInfo.MAIN_WINE_INFO) {
@@ -384,6 +398,60 @@ public class SettingsFragment extends Fragment {
                 });
             }
         });
+    }
+
+    private void showOnlineWineCatalog() {
+        final Activity activity = getActivity();
+        if (activity == null) return;
+        preloaderDialog.show(R.string.loading);
+        RuntimeRepositoryManager.fetchWineCatalog((packages) -> activity.runOnUiThread(() -> {
+            preloaderDialog.close();
+            if (!isAdded()) return;
+            if (packages == null) {
+                AppUtils.showToast(activity, R.string.a_network_error_occurred);
+                return;
+            }
+            if (packages.isEmpty()) {
+                AppUtils.showToast(activity, R.string.there_are_no_items_to_download);
+                return;
+            }
+
+            String[] names = new String[packages.size()];
+            for (int i = 0; i < packages.size(); i++) names[i] = packages.get(i).toString();
+            ContentDialog.showSelectionList(activity, "Online Wine runtimes", names, false, (positions) -> {
+                if (positions.isEmpty()) return;
+                RuntimeRepositoryManager.RuntimePackage runtimePackage = packages.get(positions.get(0));
+                File archive = RuntimeRepositoryManager.getDownloadFile(activity, runtimePackage);
+                if (archive.isFile()) archive.delete();
+
+                HttpUtils.download(activity, runtimePackage.url, archive, (downloaded) -> {
+                    if (!downloaded || !RuntimeRepositoryManager.verifySha256(archive, runtimePackage.sha256)) {
+                        FileUtils.delete(archive);
+                        AppUtils.showToast(activity, R.string.a_network_error_occurred);
+                        return;
+                    }
+
+                    preloaderDialog.show(R.string.preparing_installation);
+                    WineInstaller.extractWineArchiveForInstallAsync(activity, archive, runtimePackage.format, (wineDir) -> {
+                        if (wineDir == null) {
+                            preloaderDialog.closeOnUiThread();
+                            AppUtils.showToast(activity, R.string.unable_to_install_wine);
+                            return;
+                        }
+                        WineInstaller.findWineVersionAsync(activity, wineDir, (wineInfo) -> {
+                            preloaderDialog.closeOnUiThread();
+                            if (wineInfo == null) {
+                                AppUtils.showToast(activity, R.string.unable_to_install_wine);
+                                return;
+                            }
+                            activity.runOnUiThread(() -> {
+                                if (isAdded()) showWineInstallDialog(wineInfo);
+                            });
+                        });
+                    });
+                });
+            });
+        }));
     }
 
     private void selectWineFileForInstall() {
