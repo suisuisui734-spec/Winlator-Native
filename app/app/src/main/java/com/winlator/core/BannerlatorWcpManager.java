@@ -61,7 +61,8 @@ public final class BannerlatorWcpManager {
             ArrayList<RemoteItem> items = content != null ? parseCatalog(content, catalogType(category)) : null;
             if (items != null) FileUtils.writeString(new File(activity.getFilesDir(), CACHE_NAME), content);
             else {
-                String cached = FileUtils.readString(new File(activity.getFilesDir(), CACHE_NAME));
+                File cacheFile = new File(activity.getFilesDir(), CACHE_NAME);
+                String cached = cacheFile.isFile() ? FileUtils.readString(cacheFile) : null;
                 items = cached != null ? parseCatalog(cached, catalogType(category)) : null;
             }
             final ArrayList<RemoteItem> result = items;
@@ -194,6 +195,7 @@ public final class BannerlatorWcpManager {
             p.type = json.getString("type");
             p.versionName = json.getString("versionName");
             p.versionCode = json.getInt("versionCode");
+            if (p.versionName.trim().isEmpty() || p.versionCode < 0) return null;
             p.description = json.optString("description", "");
             p.files = json.getJSONArray("files");
             if (isRuntimeType(p.type)) {
