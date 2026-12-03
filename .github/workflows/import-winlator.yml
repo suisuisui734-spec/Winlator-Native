@@ -23,16 +23,37 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Clone Winlator Official
+      - name: Clone Winlator Official with submodules
         run: |
-          git clone --depth 1 https://github.com/brunodev85/winlator.git /tmp/winlator-upstream
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/brunodev85/winlator.git /tmp/winlator-upstream
+          git -C /tmp/winlator-upstream submodule sync --recursive
+          git -C /tmp/winlator-upstream submodule update --init --recursive --depth 1
+          git -C /tmp/winlator-upstream submodule status --recursive
 
-      - name: Import upstream source into this empty repository
+      - name: Verify required submodule source
+        run: |
+          for path in app vortek gladio; do
+            test -d "/tmp/winlator-upstream/$path"
+            test -n "$(find "/tmp/winlator-upstream/$path" -mindepth 1 -not -path '*/.git/*' -print -quit)"
+            git -C "/tmp/winlator-upstream/$path" rev-parse --verify HEAD
+          done
+
+      - name: Import upstream source
         run: |
           rsync -a --delete \
             --exclude='/.git/' \
+            --exclude='*/.git/' \
             --exclude='/.github/workflows/import-winlator.yml' \
             /tmp/winlator-upstream/ ./
+
+      - name: Verify imported source
+        run: |
+          for path in app vortek gladio; do
+            test -d "$path"
+            test -n "$(find "$path" -mindepth 1 -print -quit)"
+            echo "$path: source imported"
+          done
+          test -f .gitmodules
 
       - name: Commit imported source
         run: |
@@ -42,6 +63,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No source changes to commit."
           else
-            git commit -m "Import Winlator Official source"
+            git commit -m "Import Winlator Official source with submodules"
             git push origin HEAD:main
           fi
