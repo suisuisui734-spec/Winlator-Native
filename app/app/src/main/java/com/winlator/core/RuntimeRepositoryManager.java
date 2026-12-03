@@ -28,6 +28,7 @@ public abstract class RuntimeRepositoryManager {
         public final String url;
         public final String sha256;
         public final String description;
+        public final boolean bundled;
 
         private RuntimePackage(JSONObject item) throws JSONException {
             category = item.getString("category").toLowerCase(Locale.ROOT);
@@ -39,10 +40,11 @@ public abstract class RuntimeRepositoryManager {
             name = item.getString("name");
             version = item.getString("version");
             architecture = item.getString("architecture");
-            format = item.getString("format").toLowerCase(Locale.ROOT);
-            url = item.getString("url");
-            sha256 = item.getString("sha256").toLowerCase(Locale.ROOT);
+            format = item.optString("format", "").toLowerCase(Locale.ROOT);
+            url = item.optString("url", "");
+            sha256 = item.optString("sha256", "").toLowerCase(Locale.ROOT);
             description = item.optString("description", "");
+            bundled = item.optBoolean("bundled", false);
 
             if (id.trim().isEmpty() || name.trim().isEmpty() || version.trim().isEmpty()) {
                 throw new JSONException("Missing runtime identity");
@@ -50,24 +52,29 @@ public abstract class RuntimeRepositoryManager {
             if (!architecture.equalsIgnoreCase("arm64") && !architecture.equalsIgnoreCase("arm64-v8a")) {
                 throw new JSONException("Unsupported runtime architecture");
             }
-            if (!format.equals("tzst") && !format.equals("tar.zst") && !format.equals("tar.xz") && !format.equals("txz")) {
-                throw new JSONException("Unsupported runtime archive format");
+            if (bundled) {
+                if (!category.equals("wine")) throw new JSONException("Only Wine may be bundled");
             }
-            if (!sha256.matches("[a-f0-9]{64}")) throw new JSONException("Invalid SHA-256");
-            try {
-                URL parsedUrl = new URL(url);
-                if (!"https".equalsIgnoreCase(parsedUrl.getProtocol()) || parsedUrl.getHost().isEmpty()) {
-                    throw new JSONException("Runtime URL must use HTTPS");
+            else {
+                if (!format.equals("tzst") && !format.equals("tar.zst") && !format.equals("tar.xz") && !format.equals("txz")) {
+                    throw new JSONException("Unsupported runtime archive format");
                 }
-            }
-            catch (Exception e) {
-                throw new JSONException("Invalid runtime URL");
+                if (!sha256.matches("[a-f0-9]{64}")) throw new JSONException("Invalid SHA-256");
+                try {
+                    URL parsedUrl = new URL(url);
+                    if (!"https".equalsIgnoreCase(parsedUrl.getProtocol()) || parsedUrl.getHost().isEmpty()) {
+                        throw new JSONException("Runtime URL must use HTTPS");
+                    }
+                }
+                catch (Exception e) {
+                    throw new JSONException("Invalid runtime URL");
+                }
             }
         }
 
         @Override
         public String toString() {
-            return name + " " + version + " (ARM64)";
+            return name + " " + version + " (" + architecture.toUpperCase(Locale.ROOT) + ")" + (bundled ? " - Included" : "");
         }
     }
 
