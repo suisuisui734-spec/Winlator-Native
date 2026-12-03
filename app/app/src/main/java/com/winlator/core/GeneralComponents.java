@@ -376,6 +376,8 @@ public abstract class GeneralComponents {
 
         types.add(null);
         labels.add("Wine runtime");
+        types.add(null);
+        labels.add("Bannerlator WCP catalog");
         types.add(Type.BOX64);
         labels.add("Box64");
         types.add(Type.DXVK);
@@ -393,9 +395,13 @@ public abstract class GeneralComponents {
         String[] items = labels.toArray(new String[0]);
         ContentDialog.showSelectionList(activity, "Online component manager", items, false, (positions) -> {
             if (positions.isEmpty()) return;
-            Type type = types.get(positions.get(0));
+            int selectedIndex = positions.get(0);
+            Type type = types.get(selectedIndex);
             if (type == null) {
-                if (onWineSelected != null) onWineSelected.run();
+                if (selectedIndex == 0) {
+                    if (onWineSelected != null) onWineSelected.run();
+                }
+                else BannerlatorWcpManager.show(activity);
                 return;
             }
             String defaultVersion;
