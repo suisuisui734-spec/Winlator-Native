@@ -431,6 +431,20 @@ public class ContainerDetailFragment extends Fragment {
             spinner.setTag(name);
             parent.addView(itemView);
         }
+
+        ArrayList<String> bannerlatorItems = com.winlator.core.BannerlatorWcpManager.getInstalledContentLabels(context);
+        if (!bannerlatorItems.isEmpty()) {
+            TextView bannerlatorLabel = new TextView(context);
+            bannerlatorLabel.setText("Installed Bannerlator add-ons (automatically applied to containers)");
+            bannerlatorLabel.setTextSize(13);
+            bannerlatorLabel.setPadding(0, 16, 0, 6);
+            generalSectionView.addView(bannerlatorLabel);
+
+            TextView bannerlatorVersions = new TextView(context);
+            bannerlatorVersions.setText(String.join("\\n", bannerlatorItems));
+            bannerlatorVersions.setTextSize(12);
+            generalSectionView.addView(bannerlatorVersions);
+        }
     }
 
     private EnvVarsView createEnvVarsTab(final View view) {
