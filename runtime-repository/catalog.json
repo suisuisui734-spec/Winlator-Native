@@ -1,5 +1,15 @@
 {
   "schemaVersion": 1,
   "repository": "Winlator-Native Runtime Repository",
-  "runtimes": []
+  "runtimes": [
+    {
+      "category": "wine",
+      "id": "wine-10.10-bundled",
+      "name": "Wine (built-in)",
+      "version": "10.10",
+      "architecture": "arm64",
+      "bundled": true,
+      "description": "Runtime bawaan APK Winlator-Native; tidak perlu diunduh atau dipasang ulang."
+    }
+  ]
 }
