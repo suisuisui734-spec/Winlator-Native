@@ -244,9 +244,10 @@ public final class BannerlatorWcpManager {
         String bin = safeRelativePath(p.binPath), lib = safeRelativePath(p.libPath), prefix = safeRelativePath(p.prefixPack);
         if (bin == null || lib == null || prefix == null) return false;
         File binDir = new File(root, bin), libDir = new File(root, lib), prefixFile = new File(root, prefix);
+        File wineBinary = new File(binDir, "wine");
         return isInside(root, binDir) && binDir.isDirectory() &&
             isInside(root, libDir) && libDir.isDirectory() &&
-            isInside(root, prefixFile) && prefixFile.isFile() && new File(binDir, "wine").isFile();
+            isInside(root, prefixFile) && prefixFile.isFile() && wineBinary.isFile() && ElfHelper.is64Bit(wineBinary);
     }
 
     private static boolean isRuntimeType(String type) {
@@ -318,6 +319,14 @@ public final class BannerlatorWcpManager {
         String lower = prefix.getName().toLowerCase(Locale.ROOT);
         TarCompressorUtils.Type type = lower.endsWith(".zst") || lower.endsWith(".tzst")
             ? TarCompressorUtils.Type.ZSTD : TarCompressorUtils.Type.XZ;
-        return TarCompressorUtils.extract(type, prefix, destination);
+        if (!TarCompressorUtils.extract(type, prefix, destination)) return false;
+        File libDir = new File(profileDir, p.libPath);
+        File system32 = new File(destination, "drive_c/windows/system32");
+        File syswow64 = new File(destination, "drive_c/windows/syswow64");
+        File x64Dlls = new File(libDir, "wine/x86_64-windows");
+        File x86Dlls = new File(libDir, "wine/i386-windows");
+        if (x64Dlls.isDirectory() && !FileUtils.copy(x64Dlls, system32)) return false;
+        if (x86Dlls.isDirectory() && !FileUtils.copy(x86Dlls, syswow64)) return false;
+        return x64Dlls.isDirectory() && x86Dlls.isDirectory();
     }
 }
