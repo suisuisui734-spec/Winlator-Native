@@ -462,13 +462,6 @@ public final class BannerlatorWcpManager {
         TarCompressorUtils.Type type = lower.endsWith(".zst") || lower.endsWith(".tzst")
             ? TarCompressorUtils.Type.ZSTD : TarCompressorUtils.Type.XZ;
         if (!TarCompressorUtils.extract(type, prefix, destination)) return false;
-        File libDir = new File(profileDir, p.libPath);
-        File system32 = new File(destination, "drive_c/windows/system32");
-        File syswow64 = new File(destination, "drive_c/windows/syswow64");
-        File x64Dlls = new File(libDir, "wine/x86_64-windows");
-        File x86Dlls = new File(libDir, "wine/i386-windows");
-        if (x64Dlls.isDirectory() && !FileUtils.copy(x64Dlls, system32)) return false;
-        if (x86Dlls.isDirectory() && !FileUtils.copy(x86Dlls, syswow64)) return false;
-        return x64Dlls.isDirectory() && x86Dlls.isDirectory();
+        return applyProfileToContainer(context, profileDir, p, containerDir);
     }
 }
