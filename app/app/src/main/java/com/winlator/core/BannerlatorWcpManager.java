@@ -5,6 +5,7 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.winlator.contentdialog.ContentDialog;
+import com.winlator.xenvironment.RootFS;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,7 +45,7 @@ public final class BannerlatorWcpManager {
 
     public static void show(Activity activity) {
         if (activity == null) return;
-        String[] categories = {"Wine runtime", "Proton runtime", "Box64", "DXVK", "VKD3D"};
+        String[] categories = {"Wine runtime", "Proton runtime", "Box64", "DXVK", "D7VK", "VKD3D", "WOWBox64", "FEXCore", "VEGAS"};
         ContentDialog.showSelectionList(activity, "Bannerlator components", categories, false, positions -> {
             if (!positions.isEmpty()) loadCategory(activity, categories[positions.get(0)]);
         });
@@ -97,14 +98,13 @@ public final class BannerlatorWcpManager {
                 int code = item.optInt("verCode", -1);
                 if (!type.equalsIgnoreCase(wantedType) || name.isEmpty() || code < 0) continue;
                 String identity = (name + " " + url).toLowerCase(Locale.ROOT);
-                if (identity.contains("arm64ec") || identity.contains("box64ec") ||
-                    identity.contains("fexcore") || identity.contains("wowbox64")) continue;
+                if (identity.contains("arm64ec") || identity.contains("box64ec")) continue;
                 try {
                     URL parsed = new URL(url);
                     if (!"https".equalsIgnoreCase(parsed.getProtocol()) || parsed.getHost().isEmpty()) continue;
                 } catch (Exception ignored) { continue; }
-                String lower = url.toLowerCase(Locale.ROOT);
-                if (!(lower.endsWith(".wcp") || lower.endsWith(".wcp.xz") || lower.endsWith(".wcp.zst"))) continue;
+                String archiveUrl = url.split("\\?", 2)[0].toLowerCase(Locale.ROOT);
+                if (!archiveUrl.endsWith(".wcp")) continue;
                 items.add(new RemoteItem(type, name, code, url));
             }
             return items;
@@ -150,6 +150,15 @@ public final class BannerlatorWcpManager {
                 File parent = installDir.getParentFile();
                 if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
                 return temp.renameTo(installDir);
+            }
+
+            if (isContainerContentType(profile.type)) {
+                File installDir = getProfileInstallDir(context, profile.type, profile.versionName, profile.versionCode);
+                if (installDir.exists()) return false;
+                File parent = installDir.getParentFile();
+                if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
+                if (!temp.renameTo(installDir)) return false;
+                return applyInstalledContentToAllContainers(context);
             }
 
             GeneralComponents.Type nativeType;
@@ -225,8 +234,12 @@ public final class BannerlatorWcpManager {
     private static boolean isAllowedTarget(String type, String target) {
         if (target == null || target.isEmpty() || target.startsWith("/") || target.contains("..")) return false;
         if (type.equalsIgnoreCase("Box64")) return target.startsWith(TPL_BINDIR);
-        if (type.equalsIgnoreCase("DXVK") || type.equalsIgnoreCase("VKD3D"))
+        if (type.equalsIgnoreCase("DXVK") || type.equalsIgnoreCase("D7VK") ||
+            type.equalsIgnoreCase("VKD3D") || type.equalsIgnoreCase("VEGAS"))
             return target.startsWith(TPL_SYSTEM32) || target.startsWith(TPL_SYSWOW64);
+        if (type.equalsIgnoreCase("WOWBox64")) return target.startsWith(TPL_SYSTEM32);
+        if (type.equalsIgnoreCase("FEXCore"))
+            return target.startsWith(TPL_SYSTEM32) || target.startsWith(TPL_LIBDIR);
         if (isRuntimeType(type)) return target.startsWith(TPL_LIBDIR) || target.startsWith(TPL_BINDIR) ||
             target.startsWith(TPL_SHAREDIR) || target.startsWith(TPL_SYSTEM32) || target.startsWith(TPL_SYSWOW64);
         return false;
@@ -254,6 +267,98 @@ public final class BannerlatorWcpManager {
 
     private static boolean isRuntimeType(String type) {
         return type.equalsIgnoreCase("Wine") || type.equalsIgnoreCase("Proton");
+    }
+
+    private static boolean isContainerContentType(String type) {
+        return type.equalsIgnoreCase("D7VK") || type.equalsIgnoreCase("WOWBox64") ||
+            type.equalsIgnoreCase("FEXCore") || type.equalsIgnoreCase("VEGAS");
+    }
+
+    private static File resolveMappedTarget(Context context, File containerDir, String target) {
+        File root = RootFS.find(context).getRootDir();
+        String relative;
+        File base;
+        if (target.startsWith(TPL_SYSTEM32)) {
+            base = new File(containerDir, ".wine/drive_c/windows/system32");
+            relative = target.substring(TPL_SYSTEM32.length());
+        }
+        else if (target.startsWith(TPL_SYSWOW64)) {
+            base = new File(containerDir, ".wine/drive_c/windows/syswow64");
+            relative = target.substring(TPL_SYSWOW64.length());
+        }
+        else if (target.startsWith(TPL_BINDIR)) {
+            base = new File(root, "usr/bin");
+            relative = target.substring(TPL_BINDIR.length());
+        }
+        else if (target.startsWith(TPL_LIBDIR)) {
+            base = new File(root, "usr/lib");
+            relative = target.substring(TPL_LIBDIR.length());
+        }
+        else if (target.startsWith(TPL_SHAREDIR)) {
+            base = new File(root, "usr/share");
+            relative = target.substring(TPL_SHAREDIR.length());
+        }
+        else return null;
+        String safe = safeRelativePath(relative);
+        if (safe == null) return null;
+        File destination = new File(base, safe);
+        File containmentRoot = (target.startsWith(TPL_SYSTEM32) || target.startsWith(TPL_SYSWOW64)) ? containerDir : root;
+        return isInside(containmentRoot, destination) ? destination : null;
+    }
+
+    private static boolean applyProfileToContainer(Context context, File profileDir, Profile profile, File containerDir) {
+        for (int i = 0; i < profile.files.length(); i++) {
+            JSONObject mapping = profile.files.optJSONObject(i);
+            if (mapping == null) return false;
+            String sourcePath = safeRelativePath(mapping.optString("source", ""));
+            String targetPath = mapping.optString("target", "");
+            if (sourcePath == null || !isAllowedTarget(profile.type, targetPath)) return false;
+            File source = new File(profileDir, sourcePath);
+            File destination = resolveMappedTarget(context, containerDir, targetPath);
+            if (destination == null || !source.isFile() || FileUtils.isSymlink(source)) return false;
+            File parent = destination.getParentFile();
+            if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
+            if (!FileUtils.copy(source, destination)) return false;
+            if (profile.type.equalsIgnoreCase("FEXCore") && destination.getName().endsWith(".so"))
+                FileUtils.chmod(destination, 0771);
+        }
+        return true;
+    }
+
+    public static boolean applyInstalledContents(Context context, File containerDir) {
+        if (context == null || containerDir == null || !containerDir.isDirectory()) return false;
+        File contents = new File(context.getFilesDir(), CONTENTS_DIR);
+        File[] types = contents.listFiles();
+        if (types == null) return true;
+        for (File typeDir : types) {
+            if (!typeDir.isDirectory() || !isContainerContentType(typeDir.getName())) continue;
+            File[] profiles = typeDir.listFiles();
+            if (profiles == null) continue;
+            for (File profileDir : profiles) {
+                if (!profileDir.isDirectory()) continue;
+                Profile profile = readProfile(new File(profileDir, "profile.json"));
+                if (profile == null || !profile.type.equalsIgnoreCase(typeDir.getName()) ||
+                    !isContainerContentType(profile.type) || !validateProfileFiles(profileDir, profile)) continue;
+                if (!applyProfileToContainer(context, profileDir, profile, containerDir)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean applyInstalledContentToAllContainers(Context context) {
+        File home = new File(RootFS.find(context).getRootDir(), "home");
+        File[] users = home.listFiles();
+        if (users == null) return true;
+        java.util.HashSet<String> applied = new java.util.HashSet<>();
+        for (File userDir : users) {
+            String name = userDir.getName();
+            if (!(name.equals(RootFS.USER) || name.startsWith(RootFS.USER + "-")) || !userDir.isDirectory()) continue;
+            try {
+                if (!applied.add(userDir.getCanonicalPath())) continue;
+            } catch (Exception e) { return false; }
+            if (!applyInstalledContents(context, userDir)) return false;
+        }
+        return true;
     }
 
     private static String safeRelativePath(String path) {
@@ -304,16 +409,35 @@ public final class BannerlatorWcpManager {
         return result;
     }
 
-    public static WineInfo getWineInfo(Context context, String identifier) {
+    private static File findRuntimeProfileDir(Context context, String identifier) {
         if (!isContentRuntimeIdentifier(identifier)) return null;
-        for (WineInfo info : getInstalledWineInfos(context)) if (info.identifier().equals(identifier)) return info;
+        for (String type : new String[]{"Wine", "Proton"}) {
+            File typeDir = new File(new File(context.getFilesDir(), CONTENTS_DIR), type);
+            File[] profiles = typeDir.listFiles();
+            if (profiles == null) continue;
+            for (File dir : profiles) {
+                Profile p = readProfile(new File(dir, "profile.json"));
+                if (p == null || !p.type.equalsIgnoreCase(type)) continue;
+                String id = "contents-" + type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
+                if (id.equals(identifier) && validateRuntimeProfile(dir, p)) return dir;
+            }
+        }
         return null;
     }
 
+    public static WineInfo getWineInfo(Context context, String identifier) {
+        File profileDir = findRuntimeProfileDir(context, identifier);
+        if (profileDir == null) return null;
+        Profile p = readProfile(new File(profileDir, "profile.json"));
+        if (p == null) return null;
+        File binDir = new File(profileDir, p.binPath);
+        File runtimeRoot = binDir.getParentFile();
+        return runtimeRoot != null ? new WineInfo(p.versionName, null, runtimeRoot.getAbsolutePath(), identifier) : null;
+    }
+
     public static boolean extractRuntimePrefix(Context context, String identifier, File containerDir) {
-        WineInfo info = getWineInfo(context, identifier);
-        if (info == null) return false;
-        File profileDir = new File(info.path);
+        File profileDir = findRuntimeProfileDir(context, identifier);
+        if (profileDir == null) return false;
         Profile p = readProfile(new File(profileDir, "profile.json"));
         if (p == null) return false;
         File prefix = new File(profileDir, p.prefixPack);
