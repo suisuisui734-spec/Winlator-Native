@@ -271,7 +271,28 @@ public final class BannerlatorWcpManager {
         File wineBinary = new File(binDir, "wine");
         return isInside(root, binDir) && binDir.isDirectory() &&
             isInside(root, libDir) && libDir.isDirectory() &&
-            isInside(root, prefixFile) && prefixFile.isFile() && isArm64Elf(wineBinary);
+            isInside(root, prefixFile) && prefixFile.isFile() && isSupportedRuntimeElf(wineBinary);
+    }
+
+    // Bannerlator publishes x86_64 Wine/Proton builds intended to run through Box64,
+    // as well as native AArch64 builds. Validate the ELF ABI without rejecting x86_64.
+    private static boolean isSupportedRuntimeElf(File file) {
+        if (file == null || !file.isFile()) return false;
+        byte[] header = new byte[20];
+        try (InputStream input = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < header.length) {
+                int count = input.read(header, offset, header.length - offset);
+                if (count < 0) return false;
+                offset += count;
+            }
+            if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' || header[3] != 'F') return false;
+            if (header[4] != 2 || header[5] != 1) return false;
+            int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8);
+            return machine == 183 || machine == 62;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isRuntimeType(String type) {
@@ -351,6 +372,33 @@ public final class BannerlatorWcpManager {
                 FileUtils.chmod(destination, 0771);
         }
         return true;
+    }
+
+    public static ArrayList<String> getInstalledContentLabels(Context context) {
+        ArrayList<String> labels = new ArrayList<>();
+        File contents = new File(context.getFilesDir(), CONTENTS_DIR);
+        File[] types = contents.listFiles();
+        if (types == null) return labels;
+        for (File typeDir : types) {
+            if (!typeDir.isDirectory() || !isContainerContentType(typeDir.getName())) continue;
+            String activeName = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("active_" + typeDir.getName().toLowerCase(Locale.ROOT), null);
+            File selected = activeName != null ? new File(typeDir, activeName) : null;
+            if (selected == null || !selected.isDirectory()) {
+                File[] profiles = typeDir.listFiles();
+                if (profiles != null) for (File candidate : profiles) {
+                    if (candidate.isDirectory() && (selected == null ||
+                        candidate.lastModified() > selected.lastModified())) selected = candidate;
+                }
+            }
+            if (selected == null) continue;
+            Profile profile = readProfile(new File(selected, "profile.json"));
+            if (profile != null && profile.type.equalsIgnoreCase(typeDir.getName()) &&
+                isContainerContentType(profile.type) && validateProfileFiles(selected, profile)) {
+                labels.add(profile.type + ": " + profile.versionName + " (auto-applied)");
+            }
+        }
+        return labels;
     }
 
     public static boolean applyInstalledContents(Context context, File containerDir) {
