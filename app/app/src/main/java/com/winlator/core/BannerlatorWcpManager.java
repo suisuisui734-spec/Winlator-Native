@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.widget.Toast;
 
 import com.winlator.contentdialog.ContentDialog;
-import com.winlator.xenvironment.RootFS;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -209,13 +208,13 @@ public final class BannerlatorWcpManager {
         if (path == null) return null;
 
         if (type.equalsIgnoreCase("Box64")) {
-            if (path.startsWith("\${bindir}/")) return "usr/bin/" + path.substring("\${bindir}/".length());
+            if (path.startsWith("${bindir}/")) return "usr/bin/" + path.substring("${bindir}/".length());
             return null;
         }
 
         if (type.equalsIgnoreCase("DXVK") || type.equalsIgnoreCase("VKD3D")) {
-            if (path.startsWith("\${system32}/")) return "system32/" + path.substring("\${system32}/".length());
-            if (path.startsWith("\${syswow64}/")) return "syswow64/" + path.substring("\${syswow64}/".length());
+            if (path.startsWith("${system32}/")) return "system32/" + path.substring("${system32}/".length());
+            if (path.startsWith("${syswow64}/")) return "syswow64/" + path.substring("${syswow64}/".length());
         }
         return null;
     }
