@@ -261,6 +261,9 @@ public class ContainerManager {
 
             return result;
         }
+        else if (com.winlator.core.BannerlatorWcpManager.isContentRuntimeIdentifier(wineVersion)) {
+            return com.winlator.core.BannerlatorWcpManager.extractRuntimePrefix(context, wineVersion, containerDir);
+        }
         else {
             File installedWineDir = RootFS.find(context).getInstalledWineDir();
             WineInfo wineInfo = WineInfo.fromIdentifier(context, wineVersion);
