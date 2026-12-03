@@ -1,0 +1,47 @@
+name: Import Winlator Official source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-winlator.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-winlator-official
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout destination repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Clone Winlator Official
+        run: |
+          git clone --depth 1 https://github.com/brunodev85/winlator.git /tmp/winlator-upstream
+
+      - name: Import upstream source into this empty repository
+        run: |
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/workflows/import-winlator.yml' \
+            /tmp/winlator-upstream/ ./
+
+      - name: Commit imported source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "Import Winlator Official source"
+            git push origin HEAD:main
+          fi
