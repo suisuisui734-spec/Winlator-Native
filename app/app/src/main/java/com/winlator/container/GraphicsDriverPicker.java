@@ -22,12 +22,19 @@ public class GraphicsDriverPicker {
         KeyValueSet[] configs = GraphicsDrivers.parseConfigs(selectedGraphicsDriver, graphicsDriverConfig);
 
         final String[] apiNames = {"Vulkan", "OpenGL"};
+        final boolean isMaliGPU = com.winlator.core.GPUHelper.isMaliGPU(context);
         for (int i = 0; i < apiNames.length; i++) {
             final TaggedSelectionBox taggedSelectionBox = new TaggedSelectionBox(context);
             taggedSelectionBox.setLabel(apiNames[i]);
-            taggedSelectionBox.setItems(GraphicsDrivers.getItems(apiNames[i]));
-            taggedSelectionBox.setSelectedItem(GraphicsDrivers.getName(identifiers[i]));
-            taggedSelectionBox.setTag(configs[i].toString());
+            String selectedIdentifier = identifiers[i];
+            boolean replaceUnsupportedTurnip = i == 0 && isMaliGPU && GraphicsDrivers.TURNIP.equals(selectedIdentifier);
+            if (i == 0 && isMaliGPU) {
+                taggedSelectionBox.setItems(GraphicsDrivers.getName(GraphicsDrivers.VORTEK));
+                if (replaceUnsupportedTurnip) selectedIdentifier = GraphicsDrivers.VORTEK;
+            }
+            else taggedSelectionBox.setItems(GraphicsDrivers.getItems(apiNames[i]));
+            taggedSelectionBox.setSelectedItem(GraphicsDrivers.getName(selectedIdentifier));
+            taggedSelectionBox.setTag(replaceUnsupportedTurnip ? "" : configs[i].toString());
             taggedSelectionBox.setOnButtonClickListener(() -> {
                 final String graphicsDriver = StringUtils.parseIdentifier(taggedSelectionBox.getSelectedItem());
                 showGraphicsDriverConfigDialog(graphicsDriver, taggedSelectionBox);
