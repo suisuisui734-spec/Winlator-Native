@@ -123,6 +123,12 @@ public abstract class GPUHelper {
         return gpuInfo.get("version");
     }
 
+    public static boolean isMaliGPU(Context context) {
+        String renderer = glGetRenderer(context).toLowerCase(Locale.ROOT);
+        String vendor = glGetVendor(context).toLowerCase(Locale.ROOT);
+        return renderer.contains("mali") || (vendor.contains("arm") && renderer.contains("valhall"));
+    }
+
     public static short getAdrenoModelId(Context context) {
         Matcher matcher = Pattern.compile("adreno[^678]*([678][0-9]{2})", Pattern.CASE_INSENSITIVE).matcher(glGetRenderer(context));
         return (short)(matcher.find() ? Integer.parseInt(matcher.group(1)) : 0);
