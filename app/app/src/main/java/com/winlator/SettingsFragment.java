@@ -422,6 +422,10 @@ public class SettingsFragment extends Fragment {
             ContentDialog.showSelectionList(activity, "Online Wine runtimes", names, false, (positions) -> {
                 if (positions.isEmpty()) return;
                 RuntimeRepositoryManager.RuntimePackage runtimePackage = packages.get(positions.get(0));
+                if (runtimePackage.bundled) {
+                    AppUtils.showToast(activity, runtimePackage.name + " " + runtimePackage.version + " is already included. Select it in the Wine version setting.");
+                    return;
+                }
                 File archive = RuntimeRepositoryManager.getDownloadFile(activity, runtimePackage);
                 if (archive.isFile()) archive.delete();
 
