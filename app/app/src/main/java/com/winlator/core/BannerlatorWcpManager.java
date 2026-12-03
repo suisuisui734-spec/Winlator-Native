@@ -20,6 +20,7 @@ public final class BannerlatorWcpManager {
     private static final String CATALOG_URL = "https://raw.githubusercontent.com/The412Banner/winlator-contents/main/contents.json";
     private static final String CACHE_NAME = "bannerlator-contents-cache.json";
     private static final String CONTENTS_DIR = "contents";
+    private static final String PREFS_NAME = "bannerlator_wcp_prefs";
     private static final String TPL_BINDIR = "$" + "{bindir}/";
     private static final String TPL_SYSTEM32 = "$" + "{system32}/";
     private static final String TPL_SYSWOW64 = "$" + "{syswow64}/";
@@ -158,6 +159,8 @@ public final class BannerlatorWcpManager {
                 File parent = installDir.getParentFile();
                 if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
                 if (!temp.renameTo(installDir)) return false;
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    .putString("active_" + profile.type.toLowerCase(Locale.ROOT), installDir.getName()).apply();
                 return applyInstalledContentToAllContainers(context);
             }
 
@@ -334,13 +337,24 @@ public final class BannerlatorWcpManager {
             if (!typeDir.isDirectory() || !isContainerContentType(typeDir.getName())) continue;
             File[] profiles = typeDir.listFiles();
             if (profiles == null) continue;
-            for (File profileDir : profiles) {
-                if (!profileDir.isDirectory()) continue;
-                Profile profile = readProfile(new File(profileDir, "profile.json"));
-                if (profile == null || !profile.type.equalsIgnoreCase(typeDir.getName()) ||
-                    !isContainerContentType(profile.type) || !validateProfileFiles(profileDir, profile)) continue;
-                if (!applyProfileToContainer(context, profileDir, profile, containerDir)) return false;
+            String activeName = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("active_" + typeDir.getName().toLowerCase(Locale.ROOT), null);
+            File selected = null;
+            if (activeName != null) {
+                File candidate = new File(typeDir, activeName);
+                if (candidate.isDirectory()) selected = candidate;
             }
+            if (selected == null) {
+                for (File candidate : profiles) {
+                    if (candidate.isDirectory() && (selected == null ||
+                        candidate.lastModified() > selected.lastModified())) selected = candidate;
+                }
+            }
+            if (selected == null) continue;
+            Profile profile = readProfile(new File(selected, "profile.json"));
+            if (profile == null || !profile.type.equalsIgnoreCase(typeDir.getName()) ||
+                !isContainerContentType(profile.type) || !validateProfileFiles(selected, profile)) continue;
+            if (!applyProfileToContainer(context, selected, profile, containerDir)) return false;
         }
         return true;
     }
