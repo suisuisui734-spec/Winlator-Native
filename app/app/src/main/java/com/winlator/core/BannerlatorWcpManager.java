@@ -296,7 +296,9 @@ public final class BannerlatorWcpManager {
                 Profile p = readProfile(new File(dir, "profile.json"));
                 if (p == null || !p.type.equalsIgnoreCase(type) || !validateRuntimeProfile(dir, p)) continue;
                 String id = "contents-" + type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
-                result.add(new WineInfo(p.versionName, null, dir.getAbsolutePath(), id));
+                File wineRoot = new File(dir, p.binPath).getParentFile();
+                if (wineRoot == null) continue;
+                result.add(new WineInfo(p.versionName, null, wineRoot.getAbsolutePath(), id));
             }
         }
         return result;
