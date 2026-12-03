@@ -146,7 +146,7 @@ public final class BannerlatorWcpManager {
 
             if (isRuntimeType(profile.type)) {
                 if (!validateRuntimeProfile(temp, profile)) return false;
-                File installDir = getProfileInstallDir(context, profile.type, profile.versionName, profile.versionCode);
+                File installDir = getRuntimeInstallDir(context, profile.type, profile.versionName, profile.versionCode);
                 if (installDir.exists()) return false;
                 File parent = installDir.getParentFile();
                 if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
@@ -401,40 +401,43 @@ public final class BannerlatorWcpManager {
             safeName(versionName) + "-" + versionCode);
     }
 
+    private static File getRuntimeInstallDir(Context context, String type, String versionName, int versionCode) {
+        String identifier = "contents-" + type.toLowerCase(Locale.ROOT) + "-" + safeName(versionName) + "-" + versionCode;
+        return new File(RootFS.find(context).getInstalledWineDir(), identifier);
+    }
+
     public static boolean isContentRuntimeIdentifier(String identifier) {
         return identifier != null && identifier.startsWith("contents-");
     }
 
     public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {
         ArrayList<WineInfo> result = new ArrayList<>();
-        for (String type : new String[]{"Wine", "Proton"}) {
-            File typeDir = new File(new File(context.getFilesDir(), CONTENTS_DIR), type);
-            File[] profiles = typeDir.listFiles();
-            if (profiles == null) continue;
-            for (File dir : profiles) {
-                Profile p = readProfile(new File(dir, "profile.json"));
-                if (p == null || !p.type.equalsIgnoreCase(type) || !validateRuntimeProfile(dir, p)) continue;
-                String id = "contents-" + type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
-                File wineRoot = new File(dir, p.binPath).getParentFile();
-                if (wineRoot == null) continue;
-                result.add(new WineInfo(p.versionName, null, wineRoot.getAbsolutePath(), id));
-            }
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+        File[] profiles = installedWineDir.listFiles();
+        if (profiles == null) return result;
+        for (File dir : profiles) {
+            if (!dir.isDirectory() || !(dir.getName().startsWith("contents-wine-") || dir.getName().startsWith("contents-proton-"))) continue;
+            Profile p = readProfile(new File(dir, "profile.json"));
+            if (p == null || !isRuntimeType(p.type) || !validateRuntimeProfile(dir, p)) continue;
+            String id = "contents-" + p.type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
+            File wineRoot = new File(dir, p.binPath).getParentFile();
+            if (wineRoot == null) continue;
+            result.add(new WineInfo(p.versionName, null, wineRoot.getAbsolutePath(), id));
         }
         return result;
     }
 
     private static File findRuntimeProfileDir(Context context, String identifier) {
         if (!isContentRuntimeIdentifier(identifier)) return null;
-        for (String type : new String[]{"Wine", "Proton"}) {
-            File typeDir = new File(new File(context.getFilesDir(), CONTENTS_DIR), type);
-            File[] profiles = typeDir.listFiles();
-            if (profiles == null) continue;
-            for (File dir : profiles) {
-                Profile p = readProfile(new File(dir, "profile.json"));
-                if (p == null || !p.type.equalsIgnoreCase(type)) continue;
-                String id = "contents-" + type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
-                if (id.equals(identifier) && validateRuntimeProfile(dir, p)) return dir;
-            }
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+        File[] profiles = installedWineDir.listFiles();
+        if (profiles == null) return null;
+        for (File dir : profiles) {
+            if (!dir.isDirectory() || !(dir.getName().startsWith("contents-wine-") || dir.getName().startsWith("contents-proton-"))) continue;
+            Profile p = readProfile(new File(dir, "profile.json"));
+            if (p == null || !isRuntimeType(p.type)) continue;
+            String id = "contents-" + p.type.toLowerCase(Locale.ROOT) + "-" + safeName(p.versionName) + "-" + p.versionCode;
+            if (id.equals(identifier) && validateRuntimeProfile(dir, p)) return dir;
         }
         return null;
     }
