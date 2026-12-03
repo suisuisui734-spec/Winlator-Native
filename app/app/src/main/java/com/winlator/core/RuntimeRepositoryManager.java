@@ -19,6 +19,7 @@ public abstract class RuntimeRepositoryManager {
     private static final String CATALOG_CACHE_NAME = "runtime-catalog-cache.json";
 
     public static final class RuntimePackage {
+        public final String category;
         public final String id;
         public final String name;
         public final String version;
@@ -29,6 +30,11 @@ public abstract class RuntimeRepositoryManager {
         public final String description;
 
         private RuntimePackage(JSONObject item) throws JSONException {
+            category = item.getString("category").toLowerCase(Locale.ROOT);
+            if (!category.equals("wine") && !category.equals("box64") && !category.equals("dxvk") &&
+                !category.equals("vkd3d") && !category.equals("wined3d") && !category.equals("proton")) {
+                throw new JSONException("Unsupported runtime category");
+            }
             id = item.getString("id");
             name = item.getString("name");
             version = item.getString("version");
@@ -65,7 +71,7 @@ public abstract class RuntimeRepositoryManager {
         }
     }
 
-    private static ArrayList<RuntimePackage> parseWineCatalog(String content) {
+    private static ArrayList<RuntimePackage> parseCatalog(String content) {
         try {
             JSONObject catalog = new JSONObject(content);
             if (catalog.optInt("schemaVersion", 0) != 1) return null;
@@ -73,7 +79,6 @@ public abstract class RuntimeRepositoryManager {
             ArrayList<RuntimePackage> packages = new ArrayList<>();
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.getJSONObject(i);
-                if (!"wine".equalsIgnoreCase(item.optString("category", ""))) continue;
                 try {
                     packages.add(new RuntimePackage(item));
                 }
@@ -105,9 +110,9 @@ public abstract class RuntimeRepositoryManager {
         }
     }
 
-    public static void fetchWineCatalog(Context context, Callback<ArrayList<RuntimePackage>> callback) {
+    public static void fetchCatalog(Context context, Callback<ArrayList<RuntimePackage>> callback) {
         HttpUtils.download(CATALOG_URL, (content) -> {
-            ArrayList<RuntimePackage> packages = content != null ? parseWineCatalog(content) : null;
+            ArrayList<RuntimePackage> packages = content != null ? parseCatalog(content) : null;
             if (packages != null) {
                 cacheCatalog(context, content);
                 callback.call(packages);
@@ -115,7 +120,21 @@ public abstract class RuntimeRepositoryManager {
             }
 
             String cachedContent = readCachedCatalog(context);
-            callback.call(cachedContent != null ? parseWineCatalog(cachedContent) : null);
+            callback.call(cachedContent != null ? parseCatalog(cachedContent) : null);
+        });
+    }
+
+    public static void fetchWineCatalog(Context context, Callback<ArrayList<RuntimePackage>> callback) {
+        fetchCatalog(context, (packages) -> {
+            if (packages == null) {
+                callback.call(null);
+                return;
+            }
+            ArrayList<RuntimePackage> winePackages = new ArrayList<>();
+            for (RuntimePackage runtimePackage : packages) {
+                if ("wine".equals(runtimePackage.category)) winePackages.add(runtimePackage);
+            }
+            callback.call(winePackages);
         });
     }
 
