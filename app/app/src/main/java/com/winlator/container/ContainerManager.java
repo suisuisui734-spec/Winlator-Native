@@ -115,10 +115,10 @@ public class ContainerManager {
                 return null;
             }
 
-            if (!com.winlator.core.BannerlatorWcpManager.applyInstalledContents(context, containerDir)) {
-                FileUtils.delete(containerDir);
-                return null;
-            }
+            // Optional Bannerlator add-ons must never make the base container unusable.
+            // A malformed or incompatible add-on is skipped; the user can still create and
+            // open the container with its selected Wine runtime and built-in components.
+            com.winlator.core.BannerlatorWcpManager.applyInstalledContents(context, containerDir);
 
             container.saveData();
             maxContainerId++;
