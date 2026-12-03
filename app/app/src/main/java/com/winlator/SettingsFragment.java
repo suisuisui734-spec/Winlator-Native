@@ -404,7 +404,7 @@ public class SettingsFragment extends Fragment {
         final Activity activity = getActivity();
         if (activity == null) return;
         preloaderDialog.show(R.string.loading);
-        RuntimeRepositoryManager.fetchWineCatalog((packages) -> activity.runOnUiThread(() -> {
+        RuntimeRepositoryManager.fetchWineCatalog(activity, (packages) -> activity.runOnUiThread(() -> {
             preloaderDialog.close();
             if (!isAdded()) return;
             if (packages == null) {
