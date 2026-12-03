@@ -183,6 +183,8 @@ public final class BannerlatorWcpManager {
                 if (source == null || target == null) return false;
                 File src = new File(temp, source);
                 if (!isInside(temp, src) || !src.isFile() || FileUtils.isSymlink(src)) return false;
+                String originalTarget = mapping.optString("target", "");
+                if (profile.type.equalsIgnoreCase("Box64") && originalTarget.startsWith(TPL_BINDIR) && !isArm64Elf(src)) return false;
                 File dst = new File(stage, target);
                 if (!isInside(stage, dst) || !FileUtils.copy(src, dst)) return false;
                 if (profile.type.equalsIgnoreCase("Box64")) FileUtils.chmod(dst, 0771);
@@ -232,6 +234,8 @@ public final class BannerlatorWcpManager {
             if (source == null || !isAllowedTarget(profile.type, target)) return false;
             File file = new File(root, source);
             if (!isInside(root, file) || !file.isFile() || FileUtils.isSymlink(file)) return false;
+            if (profile.type.equalsIgnoreCase("FEXCore") && target.startsWith(TPL_LIBDIR) &&
+                file.getName().endsWith(".so") && !isArm64Elf(file)) return false;
         }
         return true;
     }
