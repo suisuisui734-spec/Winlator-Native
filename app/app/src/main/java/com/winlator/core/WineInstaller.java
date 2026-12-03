@@ -223,6 +223,7 @@ public abstract class WineInstaller {
             }
         }
 
+        wineInfos.addAll(BannerlatorWcpManager.getInstalledWineInfos(context));
         return wineInfos;
     }
 }
