@@ -19,8 +19,8 @@ android {
 
     buildTypes {
         debug {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Keep JNI/reflection-backed emulator components intact in debug builds.
+            minifyEnabled false
         }
     }
 
