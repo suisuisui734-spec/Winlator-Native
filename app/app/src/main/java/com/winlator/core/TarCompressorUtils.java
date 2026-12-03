@@ -145,37 +145,52 @@ public abstract class TarCompressorUtils {
         }
     }
 
+    private static boolean isInsideDirectory(File directory, File file) throws IOException {
+        String rootPath = directory.getCanonicalPath();
+        String filePath = file.getCanonicalPath();
+        return filePath.equals(rootPath) || filePath.startsWith(rootPath + File.separator);
+    }
+
     private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener) {
-        if (source == null) return false;
-        try (InputStream inStream = getCompressorInputStream(type, source);
-             ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
-            TarArchiveEntry entry;
-            while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
-                if (!tar.canReadEntryData(entry)) continue;
-                File file = new File(destination, entry.getName());
+        if (source == null || destination == null) return false;
+        try {
+            if (!destination.isDirectory() && !destination.mkdirs()) return false;
+            try (InputStream inStream = getCompressorInputStream(type, source);
+                 ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
+                TarArchiveEntry entry;
+                while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
+                    if (!tar.canReadEntryData(entry)) continue;
+                    File file = new File(destination, entry.getName());
+                    if (!isInsideDirectory(destination, file)) return false;
 
-                if (onExtractFileListener != null) {
-                    file = onExtractFileListener.onExtractFile(file, entry.getSize());
-                    if (file == null) continue;
-                }
+                    if (onExtractFileListener != null) {
+                        file = onExtractFileListener.onExtractFile(file, entry.getSize());
+                        if (file == null) continue;
+                    }
+                    if (!isInsideDirectory(destination, file)) return false;
 
-                if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
-                }
-                else {
                     if (entry.isSymbolicLink()) {
+                        File linkTarget = new File(file.getParentFile(), entry.getLinkName());
+                        if (!isInsideDirectory(destination, linkTarget)) return false;
+                        File parent = file.getParentFile();
+                        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
                         FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
                     }
+                    else if (entry.isDirectory()) {
+                        if (!file.isDirectory() && !file.mkdirs()) return false;
+                    }
                     else {
+                        File parent = file.getParentFile();
+                        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
                         try (BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
                             if (!StreamUtils.copy(tar, outStream)) return false;
                         }
                     }
-                }
 
-                FileUtils.chmod(file, 0771);
+                    FileUtils.chmod(file, 0771);
+                }
+                return true;
             }
-            return true;
         }
         catch (IOException e) {
             return false;
