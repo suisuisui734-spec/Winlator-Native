@@ -11,6 +11,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -265,11 +267,30 @@ public final class BannerlatorWcpManager {
         File wineBinary = new File(binDir, "wine");
         return isInside(root, binDir) && binDir.isDirectory() &&
             isInside(root, libDir) && libDir.isDirectory() &&
-            isInside(root, prefixFile) && prefixFile.isFile() && wineBinary.isFile() && ElfHelper.is64Bit(wineBinary);
+            isInside(root, prefixFile) && prefixFile.isFile() && isArm64Elf(wineBinary);
     }
 
     private static boolean isRuntimeType(String type) {
         return type.equalsIgnoreCase("Wine") || type.equalsIgnoreCase("Proton");
+    }
+
+    private static boolean isArm64Elf(File file) {
+        if (file == null || !file.isFile()) return false;
+        byte[] header = new byte[20];
+        try (InputStream input = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < header.length) {
+                int count = input.read(header, offset, header.length - offset);
+                if (count < 0) return false;
+                offset += count;
+            }
+            if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' || header[3] != 'F') return false;
+            if (header[4] != 2 || header[5] != 1) return false;
+            int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8);
+            return machine == 183;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isContainerContentType(String type) {
