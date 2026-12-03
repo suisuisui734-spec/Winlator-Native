@@ -339,10 +339,22 @@ public abstract class GeneralComponents {
                     AppUtils.showToast(activity, R.string.there_are_no_items_to_download);
                     return;
                 }
-                final String[] filenames = content.split("\n");
-                final String[] items = filenames.clone();
-                for (int i = 0; i < items.length; i++) {
-                    items[i] = type.title()+" "+parseDisplayText(type, items[i]);
+                ArrayList<String> availableFiles = new ArrayList<>();
+                for (String line : content.split("\\r?\\n")) {
+                    String filename = line.trim();
+                    if (filename.isEmpty()) continue;
+                    if (!filename.startsWith(type.lowerName()+"-") || !filename.endsWith(".tzst")) continue;
+                    availableFiles.add(filename);
+                }
+                if (availableFiles.isEmpty()) {
+                    AppUtils.showToast(activity, R.string.there_are_no_items_to_download);
+                    return;
+                }
+
+                final String[] filenames = availableFiles.toArray(new String[0]);
+                final String[] items = new String[filenames.length];
+                for (int i = 0; i < filenames.length; i++) {
+                    items[i] = type.title()+" "+parseDisplayText(type, filenames[i]);
                 }
 
                 ContentDialog.showSelectionList(activity, R.string.install_component, items, false, (positions) -> {
