@@ -128,6 +128,7 @@ public class SettingsFragment extends Fragment {
         final Spinner sBox64Version = view.findViewById(R.id.SBox64Version);
         String box64Version = preferences.getString("box64_version", null);
         GeneralComponents.initViews(GeneralComponents.Type.BOX64, view.findViewById(R.id.Box64Toolbox), sBox64Version, box64Version, DefaultVersion.BOX64);
+        view.findViewById(R.id.BTOnlineComponents).setOnClickListener((v) -> GeneralComponents.showOnlineManager((Activity)context));
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         loadBox64PresetSpinner(view, sBox64Preset);
